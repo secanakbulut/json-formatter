@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>json formatter</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>json formatter</h1>
+  <p class="sub">paste json, get a pretty version and a few numbers about it.</p>
+</header>
+
+<main>
+  <section class="pane input">
+    <div class="bar">
+      <span class="label">input</span>
+    </div>
+    <textarea id="src" spellcheck="false" placeholder='{"hello": "world"}'></textarea>
+    <div id="status" class="status idle">waiting for input</div>
+  </section>
+
+  <section class="pane output">
+    <div class="bar">
+      <span class="label">output</span>
+    </div>
+    <pre id="pretty" class="view active"></pre>
+  </section>
+
+  <aside class="stats">
+    <h2>stats</h2>
+    <ul>
+      <li><span>total keys</span><b id="stKeys">-</b></li>
+      <li><span>max depth</span><b id="stDepth">-</b></li>
+      <li><span>array items</span><b id="stItems">-</b></li>
+      <li><span>bytes</span><b id="stBytesIn">-</b></li>
+    </ul>
+  </aside>
+</main>
+
+<footer>
+  <p>vanilla html/css/js. no network calls.</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
