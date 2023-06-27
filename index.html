@@ -41,9 +41,15 @@
     <div class="tabs">
       <button class="tab active" data-tab="pretty" type="button">pretty</button>
       <button class="tab" data-tab="tree" type="button">tree</button>
+      <button class="tab" data-tab="diff" type="button">diff</button>
     </div>
     <pre id="pretty" class="view active"></pre>
     <div id="tree" class="view"></div>
+    <div id="diff" class="view">
+      <p class="hint">paste a second json blob to compare against the first.</p>
+      <textarea id="src2" spellcheck="false" placeholder='{"hello": "there"}'></textarea>
+      <div id="diffOut" class="diff-out"></div>
+    </div>
   </section>
 
   <aside class="stats">

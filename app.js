@@ -1,10 +1,13 @@
-// json formatter, validator, tree view, stats.
-// no deps.
+// json formatter, validator, tree, diff, stats.
+// no deps. parsing uses native JSON.parse, error position is recovered
+// from the message because v8 and friends do not expose it directly.
 
 (function () {
   var src = document.getElementById('src');
+  var src2 = document.getElementById('src2');
   var pretty = document.getElementById('pretty');
   var tree = document.getElementById('tree');
+  var diffOut = document.getElementById('diffOut');
   var status = document.getElementById('status');
   var indentSel = document.getElementById('indent');
 
@@ -20,6 +23,30 @@
   var lastValue = undefined;
   var lastValid = false;
 
+  // ---- parse error location -----------------------------------------------
+  // JSON.parse messages look like:
+  //   Unexpected token } in JSON at position 42
+  //   Unexpected end of JSON input
+  //   Expected ',' or ']' after array element in JSON at position 17
+  // we pull the offset and walk the raw text to find line/col.
+  function locate(raw, err) {
+    var msg = err && err.message ? err.message : String(err);
+    var m = msg.match(/position\s+(\d+)/);
+    if (!m) {
+      // some engines: "at line X column Y"
+      var ml = msg.match(/line\s+(\d+)\s+column\s+(\d+)/i);
+      if (ml) return { line: +ml[1], col: +ml[2], pos: -1, msg: msg };
+      return { line: 0, col: 0, pos: -1, msg: msg };
+    }
+    var pos = +m[1];
+    var line = 1, col = 1;
+    for (var i = 0; i < pos && i < raw.length; i++) {
+      if (raw.charCodeAt(i) === 10) { line++; col = 1; }
+      else col++;
+    }
+    return { line: line, col: col, pos: pos, msg: msg };
+  }
+
   // ---- pretty print --------------------------------------------------------
   function indentString() {
     var v = indentSel.value;
@@ -28,6 +55,7 @@
   }
 
   function highlightJSON(text) {
+    // tokenize a JSON.stringify output. it is well formed so a regex walk works.
     return text.replace(
       /("(?:\\.|[^"\\])*"\s*:)|("(?:\\.|[^"\\])*")|\b(true|false)\b|\b(null)\b|(-?\d+(?:\.\d+)?(?:[eE][+\-]?\d+)?)|([{}\[\],])/g,
       function (_, key, str, bool, nul, num, p) {
@@ -49,6 +77,7 @@
   }
 
   // ---- stats ---------------------------------------------------------------
+  // walks the parsed value once, collecting everything we want to show.
   function walk(value) {
     var s = { keys: 0, depth: 0, items: 0, strings: 0, numbers: 0, bools: 0, nulls: 0 };
     function rec(v, d) {
@@ -160,6 +189,64 @@
     return row;
   }
 
+  // ---- diff ----------------------------------------------------------------
+  // shallow recursive diff. returns lines describing add/remove/change.
+  function diff(a, b, path) {
+    var out = [];
+    path = path || '$';
+
+    if (sameType(a, b) === false) {
+      out.push({ kind: 'chg', path: path, a: a, b: b });
+      return out;
+    }
+
+    if (a && typeof a === 'object' && !Array.isArray(a)) {
+      var ak = Object.keys(a), bk = Object.keys(b);
+      var seen = {};
+      for (var i = 0; i < ak.length; i++) {
+        var k = ak[i]; seen[k] = 1;
+        if (!(k in b)) out.push({ kind: 'del', path: path + '.' + k, a: a[k] });
+        else out = out.concat(diff(a[k], b[k], path + '.' + k));
+      }
+      for (var j = 0; j < bk.length; j++) {
+        if (!seen[bk[j]]) out.push({ kind: 'add', path: path + '.' + bk[j], b: b[bk[j]] });
+      }
+      return out;
+    }
+
+    if (Array.isArray(a)) {
+      var n = Math.max(a.length, b.length);
+      for (var x = 0; x < n; x++) {
+        if (x >= a.length) out.push({ kind: 'add', path: path + '[' + x + ']', b: b[x] });
+        else if (x >= b.length) out.push({ kind: 'del', path: path + '[' + x + ']', a: a[x] });
+        else out = out.concat(diff(a[x], b[x], path + '[' + x + ']'));
+      }
+      return out;
+    }
+
+    if (a !== b) out.push({ kind: 'chg', path: path, a: a, b: b });
+    return out;
+  }
+
+  function sameType(a, b) {
+    if (a === null || b === null) return a === b ? true : (a === null && b === null);
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    return typeof a === typeof b;
+  }
+
+  function renderDiff(rows) {
+    if (!rows.length) {
+      diffOut.innerHTML = '<span class="diff-same">no differences.</span>';
+      return;
+    }
+    var html = rows.map(function (r) {
+      if (r.kind === 'add') return '<span class="diff-add">+ ' + escapeHTML(r.path) + '  ' + escapeHTML(JSON.stringify(r.b)) + '</span>';
+      if (r.kind === 'del') return '<span class="diff-del">- ' + escapeHTML(r.path) + '  ' + escapeHTML(JSON.stringify(r.a)) + '</span>';
+      return '<span class="diff-chg">~ ' + escapeHTML(r.path) + '  ' + escapeHTML(JSON.stringify(r.a)) + ' -> ' + escapeHTML(JSON.stringify(r.b)) + '</span>';
+    }).join('\n');
+    diffOut.innerHTML = html;
+  }
+
   // ---- main loop -----------------------------------------------------------
   function render() {
     var raw = src.value;
@@ -177,8 +264,10 @@
     try {
       value = JSON.parse(raw);
     } catch (e) {
+      var info = locate(raw, e);
       status.className = 'status err';
-      status.textContent = e.message;
+      var where = info.line ? (' at line ' + info.line + ', column ' + info.col) : '';
+      status.textContent = info.msg + where;
       pretty.textContent = '';
       tree.innerHTML = '';
       resetStats();
@@ -214,6 +303,20 @@
 
     status.className = 'status ok';
     status.textContent = 'valid json';
+
+    renderDiffPanel();
+  }
+
+  function renderDiffPanel() {
+    if (!lastValid) { diffOut.textContent = ''; return; }
+    var raw2 = src2.value.trim();
+    if (!raw2) { diffOut.innerHTML = '<span class="diff-same">paste a second blob above.</span>'; return; }
+    try {
+      var b = JSON.parse(raw2);
+      renderDiff(diff(lastValue, b));
+    } catch (e) {
+      diffOut.innerHTML = '<span class="diff-del">second blob is not valid json.</span>';
+    }
   }
 
   function resetStats() {
@@ -225,21 +328,24 @@
     stBytesIn.textContent = '-';
     stBytesMin.textContent = '-';
     stSaving.textContent = '-';
+    diffOut.textContent = '';
   }
 
   // ---- ui wiring -----------------------------------------------------------
   src.addEventListener('input', render);
+  src2.addEventListener('input', renderDiffPanel);
   indentSel.addEventListener('change', render);
 
   document.getElementById('clear').addEventListener('click', function () {
     src.value = '';
+    src2.value = '';
     render();
   });
 
   document.getElementById('sample').addEventListener('click', function () {
     src.value = JSON.stringify({
       name: "json-formatter",
-      version: "0.2.0",
+      version: "1.0.0",
       tags: ["tools", "json", "format"],
       author: { name: "secan", contact: null, active: true },
       counts: { keys: 8, depth: 3 },
@@ -275,7 +381,7 @@
       tabs.forEach(function (x) { x.classList.remove('active'); });
       t.classList.add('active');
       var name = t.getAttribute('data-tab');
-      ['pretty', 'tree'].forEach(function (n) {
+      ['pretty', 'tree', 'diff'].forEach(function (n) {
         document.getElementById(n).classList.toggle('active', n === name);
       });
     });

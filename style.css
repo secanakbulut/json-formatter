@@ -156,7 +156,19 @@ textarea {
   white-space: pre;
 }
 .view.active { display: block; }
-#tree.view { white-space: normal; }
+#tree.view, #diff.view { white-space: normal; }
+#diff.active { display: flex; flex-direction: column; gap: 8px; }
+#diff textarea {
+  min-height: 90px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.hint { margin: 0; color: var(--dim); font-size: 12px; }
+.diff-out { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12.5px; white-space: pre-wrap; }
+.diff-add { color: var(--good); }
+.diff-del { color: var(--bad); }
+.diff-chg { color: var(--warn); }
+.diff-same { color: var(--dim); }
 
 .tok-key { color: var(--key); }
 .tok-str { color: var(--string); }
