@@ -1,5 +1,7 @@
 # json-formatter
 
+![](docs/screenshot.png)
+
 a small json tool i kept needing while doing api work. paste json, get a pretty version, a collapsible tree, and a few numbers about it. there is also a diff panel for when you want to see what changed between two blobs.
 
 ## what it does
